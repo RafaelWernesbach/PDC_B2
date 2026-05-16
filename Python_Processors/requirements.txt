@@ -1,0 +1,17 @@
+# Dependencia principal do processador batch analitico.
+pyspark==4.1.1
+
+# Runtime de stream analytics usado pelos jobs realtime e de metricas da maquina.
+apache-flink==2.2.0
+
+# Necessario especialmente no Windows para resolver ZoneInfo("America/Sao_Paulo")
+# dentro do venv quando a base de timezones do sistema nao estiver disponivel.
+tzdata>=2025.1
+
+# Coletor de metricas da maquina (CPU, RAM, disco, rede, processos).
+psutil>=5.9
+
+# Observacao:
+# o driver JDBC do SQLite usado pelo Spark NAO e instalado por pip.
+# Forneca um sqlite-jdbc.jar via SQLITE_JDBC_JAR ou --sqlite-jdbc-jar ao executar
+# o pyspark_analytics_processor.py.
