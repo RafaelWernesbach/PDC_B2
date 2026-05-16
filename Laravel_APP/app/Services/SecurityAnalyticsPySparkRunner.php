@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\SecurityMetric;
 use Carbon\CarbonInterface;
+use App\Models\User;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -41,6 +43,7 @@ class SecurityAnalyticsPySparkRunner
                 'O job PySpark foi executado, mas nenhum snapshot novo apareceu em security_metrics.'
             );
         }
+
 
         return $snapshot;
     }
@@ -87,11 +90,18 @@ class SecurityAnalyticsPySparkRunner
     protected function buildEnvironment(): array
     {
         $pythonBinary = $this->requiredPath('python_binary', 'Python do venv do processador');
-        $environment = [
+        $environment = array_filter([
+            'PATH' => $this->readEnvironmentVariable('PATH'),
+            'SystemRoot' => $this->readEnvironmentVariable('SystemRoot'),
+            'WINDIR' => $this->readEnvironmentVariable('WINDIR'),
+            'ComSpec' => $this->readEnvironmentVariable('ComSpec'),
+            'PATHEXT' => $this->readEnvironmentVariable('PATHEXT'),
+            'TEMP' => $this->readEnvironmentVariable('TEMP'),
+            'TMP' => $this->readEnvironmentVariable('TMP'),
             'PYSPARK_PYTHON' => $pythonBinary,
             'PYSPARK_DRIVER_PYTHON' => $pythonBinary,
             'PYTHONIOENCODING' => 'utf-8',
-        ];
+        ], fn (mixed $value): bool => is_string($value) && $value !== '');
 
         $javaHome = config('security_analytics.java_home');
 
@@ -153,6 +163,13 @@ class SecurityAnalyticsPySparkRunner
         }
 
         return 'Falha ao executar o job PySpark: ' . Str::limit(preg_replace('/\s+/', ' ', $details) ?? $details, 500);
+    }
+
+    protected function readEnvironmentVariable(string $name): ?string
+    {
+        $value = getenv($name);
+
+        return is_string($value) ? $value : null;
     }
 
     protected function projectRoot(): string

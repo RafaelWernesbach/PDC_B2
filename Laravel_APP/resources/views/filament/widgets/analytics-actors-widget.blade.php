@@ -4,28 +4,34 @@
         description="Ranking consolidado de usuarios e IPs com maior peso de suspeita no intervalo."
     >
         <div class="grid gap-6 xl:grid-cols-2">
-            <div class="overflow-hidden rounded-2xl border border-white/10">
-                <div class="overflow-x-auto">
-                    <table class="min-w-[34rem] w-full divide-y divide-white/10 text-left text-sm">
-                        <thead class="bg-zinc-950/60 text-zinc-400">
+            <div style="overflow: hidden; border-radius: 1rem; border: 1px solid rgba(255, 255, 255, 0.08);">
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; min-width: 36rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; text-align: left;">
+                        <colgroup>
+                            <col style="width: 52%;">
+                            <col style="width: 16%;">
+                            <col style="width: 16%;">
+                            <col style="width: 16%;">
+                        </colgroup>
+                        <thead style="background: rgba(9, 9, 11, 0.65); color: rgb(161, 161, 170);">
                             <tr>
-                                <th class="px-4 py-3 font-medium">Usuarios</th>
-                                <th class="px-4 py-3 text-right font-medium whitespace-nowrap">Eventos</th>
-                                <th class="px-4 py-3 text-right font-medium whitespace-nowrap">Alertas</th>
-                                <th class="px-4 py-3 text-right font-medium whitespace-nowrap">Score</th>
+                                <th style="padding: 0.85rem 1rem; font-weight: 600;">Usuarios</th>
+                                <th style="padding: 0.85rem 1rem; text-align: right; font-weight: 600; white-space: nowrap;">Eventos</th>
+                                <th style="padding: 0.85rem 1rem; text-align: right; font-weight: 600; white-space: nowrap;">Alertas</th>
+                                <th style="padding: 0.85rem 1rem; text-align: right; font-weight: 600; white-space: nowrap;">Score</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-white/10">
+                        <tbody>
                             @forelse ($topUsers as $row)
-                                <tr class="bg-black/10">
-                                    <td class="max-w-0 px-4 py-3 text-white break-all">{{ $row['label'] }}</td>
-                                    <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-300">{{ $row['suspicious_events'] }}</td>
-                                    <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-300">{{ $row['alerts'] }}</td>
-                                    <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-amber-300">{{ number_format((float) $row['score'], 2, ',', '.') }}</td>
+                                <tr style="background: rgba(0, 0, 0, 0.12);">
+                                    <td style="padding: 0.85rem 1rem; color: rgb(244, 244, 245); word-break: break-word; overflow-wrap: anywhere; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ $row['label'] }}</td>
+                                    <td style="padding: 0.85rem 1rem; color: rgb(212, 212, 216); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ $row['suspicious_events'] }}</td>
+                                    <td style="padding: 0.85rem 1rem; color: rgb(212, 212, 216); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ $row['alerts'] }}</td>
+                                    <td style="padding: 0.85rem 1rem; color: rgb(252, 211, 77); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ number_format((float) $row['score'], 2, ',', '.') }}</td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="px-4 py-5 text-center text-zinc-500">Sem dados para usuarios no intervalo.</td>
+                                    <td colspan="4" style="padding: 1.1rem 1rem; text-align: center; color: rgb(113, 113, 122); border-top: 1px solid rgba(255, 255, 255, 0.08);">Sem dados para usuarios no intervalo.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -33,28 +39,34 @@
                 </div>
             </div>
 
-            <div class="overflow-hidden rounded-2xl border border-white/10">
-                <div class="overflow-x-auto">
-                    <table class="min-w-[30rem] w-full divide-y divide-white/10 text-left text-sm">
-                        <thead class="bg-zinc-950/60 text-zinc-400">
+            <div style="overflow: hidden; border-radius: 1rem; border: 1px solid rgba(255, 255, 255, 0.08);">
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; min-width: 32rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; text-align: left;">
+                        <colgroup>
+                            <col style="width: 46%;">
+                            <col style="width: 18%;">
+                            <col style="width: 18%;">
+                            <col style="width: 18%;">
+                        </colgroup>
+                        <thead style="background: rgba(9, 9, 11, 0.65); color: rgb(161, 161, 170);">
                             <tr>
-                                <th class="px-4 py-3 font-medium">IPs</th>
-                                <th class="px-4 py-3 text-right font-medium whitespace-nowrap">Eventos</th>
-                                <th class="px-4 py-3 text-right font-medium whitespace-nowrap">Alertas</th>
-                                <th class="px-4 py-3 text-right font-medium whitespace-nowrap">Score</th>
+                                <th style="padding: 0.85rem 1rem; font-weight: 600;">IPs</th>
+                                <th style="padding: 0.85rem 1rem; text-align: right; font-weight: 600; white-space: nowrap;">Eventos</th>
+                                <th style="padding: 0.85rem 1rem; text-align: right; font-weight: 600; white-space: nowrap;">Alertas</th>
+                                <th style="padding: 0.85rem 1rem; text-align: right; font-weight: 600; white-space: nowrap;">Score</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-white/10">
+                        <tbody>
                             @forelse ($topIps as $row)
-                                <tr class="bg-black/10">
-                                    <td class="px-4 py-3 text-white whitespace-nowrap">{{ $row['label'] }}</td>
-                                    <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-300">{{ $row['suspicious_events'] }}</td>
-                                    <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-300">{{ $row['alerts'] }}</td>
-                                    <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-amber-300">{{ number_format((float) $row['score'], 2, ',', '.') }}</td>
+                                <tr style="background: rgba(0, 0, 0, 0.12);">
+                                    <td style="padding: 0.85rem 1rem; color: rgb(244, 244, 245); word-break: break-word; overflow-wrap: anywhere; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ $row['label'] }}</td>
+                                    <td style="padding: 0.85rem 1rem; color: rgb(212, 212, 216); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ $row['suspicious_events'] }}</td>
+                                    <td style="padding: 0.85rem 1rem; color: rgb(212, 212, 216); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ $row['alerts'] }}</td>
+                                    <td style="padding: 0.85rem 1rem; color: rgb(252, 211, 77); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; border-top: 1px solid rgba(255, 255, 255, 0.08);">{{ number_format((float) $row['score'], 2, ',', '.') }}</td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="px-4 py-5 text-center text-zinc-500">Sem dados para IPs no intervalo.</td>
+                                    <td colspan="4" style="padding: 1.1rem 1rem; text-align: center; color: rgb(113, 113, 122); border-top: 1px solid rgba(255, 255, 255, 0.08);">Sem dados para IPs no intervalo.</td>
                                 </tr>
                             @endforelse
                         </tbody>

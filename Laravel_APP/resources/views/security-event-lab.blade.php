@@ -52,6 +52,99 @@
                             {{ session('status') }}
                         </div>
                     @endif
+
+                    @if ($errors->any())
+                        <div class="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                            {{ $errors->first() }}
+                        </div>
+                    @endif
+                </section>
+
+                <section class="rounded-3xl border border-white/10 bg-zinc-900/75 p-6 shadow-xl shadow-black/20">
+                    <div class="grid gap-6 xl:grid-cols-[0.8fr_1.2fr] xl:items-start">
+                        <div class="space-y-4">
+                            <p class="text-xs font-semibold uppercase tracking-[0.25em] text-amber-300">Gerador HTTP</p>
+                            <h2 class="text-2xl font-semibold text-white">Burst customizado de requests</h2>
+                            <p class="text-sm leading-7 text-zinc-400">
+                                Monte um lote manual com metodo, status HTTP, endpoint e volume especificos.
+                                Isso ajuda a popular o pipeline com cenarios como <code class="rounded bg-white/8 px-1.5 py-0.5 text-xs">401</code>,
+                                <code class="rounded bg-white/8 px-1.5 py-0.5 text-xs">403</code>,
+                                <code class="rounded bg-white/8 px-1.5 py-0.5 text-xs">500</code> e
+                                <code class="rounded bg-white/8 px-1.5 py-0.5 text-xs">502</code>.
+                            </p>
+                        </div>
+
+                        <form method="POST" action="{{ route('security-event-lab.custom-trigger') }}" class="space-y-4 rounded-2xl border border-white/8 bg-black/15 p-4">
+                            @csrf
+
+                            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                                <label class="space-y-2 text-sm">
+                                    <span class="text-zinc-300">Tipo do evento</span>
+                                    <select name="event_type" class="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-white outline-none transition focus:border-amber-300/60">
+                                        @foreach ($eventOptions as $option)
+                                            <option value="{{ $option['value'] }}" @selected(old('event_type', 'REQUEST') === $option['value'])>
+                                                {{ $option['label'] }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </label>
+
+                                <label class="space-y-2 text-sm">
+                                    <span class="text-zinc-300">Metodo HTTP</span>
+                                    <select name="method" class="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-white outline-none transition focus:border-amber-300/60">
+                                        @foreach ($httpMethodOptions as $value => $label)
+                                            <option value="{{ $value }}" @selected(old('method', 'GET') === $value)>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+
+                                <label class="space-y-2 text-sm">
+                                    <span class="text-zinc-300">Status HTTP</span>
+                                    <select name="status_code" class="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-white outline-none transition focus:border-amber-300/60">
+                                        @foreach ($statusCodeOptions as $value => $label)
+                                            <option value="{{ $value }}" @selected((string) old('status_code', '403') === (string) $value)>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+
+                                <label class="space-y-2 text-sm">
+                                    <span class="text-zinc-300">Quantidade</span>
+                                    <input
+                                        type="number"
+                                        name="quantity"
+                                        min="1"
+                                        max="50"
+                                        value="{{ old('quantity', 5) }}"
+                                        class="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-white outline-none transition focus:border-amber-300/60"
+                                    >
+                                </label>
+                            </div>
+
+                            <label class="block space-y-2 text-sm">
+                                <span class="text-zinc-300">Endpoint registrado</span>
+                                <input
+                                    type="text"
+                                    name="endpoint"
+                                    value="{{ old('endpoint', 'security-event-lab/custom-http-burst') }}"
+                                    placeholder="ex.: api/admin/export"
+                                    class="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2.5 text-white outline-none transition focus:border-amber-300/60"
+                                >
+                            </label>
+
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <p class="text-xs leading-6 text-zinc-500">
+                                    O request real desta pagina continua existindo, mas o logger tambem vai gravar o lote manual com o metodo e status escolhidos.
+                                </p>
+
+                                <button
+                                    type="submit"
+                                    class="inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-amber-300"
+                                >
+                                    Disparar burst HTTP
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </section>
 
                 <section class="grid gap-4 lg:grid-cols-3">
@@ -119,9 +212,11 @@
                                 <thead class="bg-white/[0.03] text-zinc-400">
                                     <tr>
                                         <th class="px-4 py-3 font-medium">Evento</th>
+                                        <th class="px-4 py-3 font-medium">Metodo</th>
+                                        <th class="px-4 py-3 font-medium">HTTP</th>
                                         <th class="px-4 py-3 font-medium">Usuario</th>
                                         <th class="px-4 py-3 font-medium">IP</th>
-                                        <th class="px-4 py-3 font-medium">Status</th>
+                                        <th class="px-4 py-3 font-medium">Pipeline</th>
                                         <th class="px-4 py-3 font-medium">Criado</th>
                                     </tr>
                                 </thead>
@@ -129,6 +224,8 @@
                                     @forelse ($recentEvents as $event)
                                         <tr class="bg-black/10">
                                             <td class="px-4 py-3 font-medium text-white">{{ $event->event_type }}</td>
+                                            <td class="px-4 py-3 text-zinc-300">{{ $event->method ?? '-' }}</td>
+                                            <td class="px-4 py-3 text-zinc-300">{{ $event->status_code ?? '-' }}</td>
                                             <td class="px-4 py-3 text-zinc-300">{{ $event->user?->email ?? 'guest' }}</td>
                                             <td class="px-4 py-3 text-zinc-400">{{ $event->ip ?? '-' }}</td>
                                             <td class="px-4 py-3 text-zinc-300">{{ $event->status }}</td>
@@ -136,7 +233,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="5" class="px-4 py-6 text-center text-zinc-500">
+                                            <td colspan="7" class="px-4 py-6 text-center text-zinc-500">
                                                 Nenhum evento registrado ainda.
                                             </td>
                                         </tr>

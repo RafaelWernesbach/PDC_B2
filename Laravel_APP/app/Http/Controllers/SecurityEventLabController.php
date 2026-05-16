@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\Rule;
 
 class SecurityEventLabController extends Controller
 {
@@ -37,6 +38,36 @@ class SecurityEventLabController extends Controller
     ];
 
     /**
+     * @var array<string, string>
+     */
+    protected const HTTP_METHODS = [
+        'GET' => 'GET',
+        'POST' => 'POST',
+        'PUT' => 'PUT',
+        'PATCH' => 'PATCH',
+        'DELETE' => 'DELETE',
+        'OPTIONS' => 'OPTIONS',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const STATUS_CODE_OPTIONS = [
+        200 => '200 OK',
+        201 => '201 Created',
+        204 => '204 No Content',
+        400 => '400 Bad Request',
+        401 => '401 Unauthorized',
+        403 => '403 Forbidden',
+        404 => '404 Not Found',
+        409 => '409 Conflict',
+        429 => '429 Too Many Requests',
+        500 => '500 Internal Server Error',
+        502 => '502 Bad Gateway',
+        503 => '503 Service Unavailable',
+    ];
+
+    /**
      * Display the external event lab.
      */
     public function index(Request $request): View
@@ -44,6 +75,9 @@ class SecurityEventLabController extends Controller
         return view('security-event-lab', [
             'eventGroups' => self::EVENT_GROUPS,
             'scenarioButtons' => $this->scenarioButtons(),
+            'eventOptions' => $this->eventOptions(),
+            'httpMethodOptions' => self::HTTP_METHODS,
+            'statusCodeOptions' => self::STATUS_CODE_OPTIONS,
             'recentEvents' => SecurityEvent::query()
                 ->with('user')
                 ->latest('id')
@@ -61,17 +95,34 @@ class SecurityEventLabController extends Controller
     {
         abort_unless($this->isAllowedEvent($eventType), 404);
 
-        $logger->log($eventType, [
-            'request' => $request,
-            'status_code' => $this->statusCodeFor($eventType),
-            'metadata' => [
-                'source' => 'security_event_lab',
-                'triggered_by_guest' => $request->user() === null,
-                'label' => $this->labelFor($eventType),
-            ],
+        $payload = $this->validateManualTriggerPayload($request, $eventType);
+
+        $this->dispatchManualTrigger($request, $logger, $payload, [
+            'label' => $this->labelFor($eventType),
+            'trigger_variant' => 'single_event_button',
         ]);
 
-        return back()->with('status', "Evento {$eventType} disparado com sucesso.");
+        $quantityLabel = $payload['quantity'] > 1 ? " ({$payload['quantity']}x)" : '';
+
+        return back()->with('status', "Evento {$eventType}{$quantityLabel} disparado com sucesso.");
+    }
+
+    /**
+     * Trigger a custom HTTP burst from the lab.
+     */
+    public function customTrigger(Request $request, SecurityEventLogger $logger): RedirectResponse
+    {
+        $payload = $this->validateManualTriggerPayload($request);
+
+        $this->dispatchManualTrigger($request, $logger, $payload, [
+            'label' => $this->labelFor($payload['event_type']),
+            'trigger_variant' => 'custom_http_builder',
+        ]);
+
+        return back()->with(
+            'status',
+            "Burst HTTP gerado: {$payload['quantity']} request(s) {$payload['method']} com status {$payload['status_code']}."
+        );
     }
 
     /**
@@ -153,6 +204,8 @@ class SecurityEventLabController extends Controller
             $logger->log($eventType, [
                 'request' => $request,
                 'status_code' => $this->statusCodeFor($eventType),
+                'endpoint' => $this->defaultEndpointFor($eventType),
+                'method' => $this->defaultMethodFor($eventType),
                 'metadata' => [
                     'source' => 'security_event_lab',
                     'scenario_iteration' => $iteration,
@@ -160,5 +213,116 @@ class SecurityEventLabController extends Controller
                 ],
             ]);
         }
+    }
+
+    /**
+     * @return array<int, array{value: string, label: string}>
+     */
+    protected function eventOptions(): array
+    {
+        $options = [];
+
+        foreach (self::EVENT_GROUPS as $group => $events) {
+            foreach ($events as $eventType => $description) {
+                $options[] = [
+                    'value' => $eventType,
+                    'label' => "{$eventType} - {$group}",
+                ];
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return array{event_type: string, method: string, status_code: int, endpoint: string, quantity: int}
+     */
+    protected function validateManualTriggerPayload(Request $request, ?string $forcedEventType = null): array
+    {
+        $validated = $request->validate([
+            'event_type' => [
+                $forcedEventType === null ? 'required' : 'nullable',
+                'string',
+                Rule::in($this->allowedEventTypes()),
+            ],
+            'method' => ['nullable', 'string', Rule::in(array_keys(self::HTTP_METHODS))],
+            'status_code' => ['nullable', 'integer', 'between:100,599'],
+            'endpoint' => ['nullable', 'string', 'max:255'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $eventType = $forcedEventType ?? (string) $validated['event_type'];
+
+        return [
+            'event_type' => $eventType,
+            'method' => strtoupper((string) ($validated['method'] ?? $this->defaultMethodFor($eventType))),
+            'status_code' => (int) ($validated['status_code'] ?? $this->statusCodeFor($eventType)),
+            'endpoint' => $this->normalizeEndpoint((string) ($validated['endpoint'] ?? $this->defaultEndpointFor($eventType))),
+            'quantity' => (int) ($validated['quantity'] ?? 1),
+        ];
+    }
+
+    /**
+     * @param  array{event_type: string, method: string, status_code: int, endpoint: string, quantity: int}  $payload
+     * @param  array<string, mixed>  $extraMetadata
+     */
+    protected function dispatchManualTrigger(
+        Request $request,
+        SecurityEventLogger $logger,
+        array $payload,
+        array $extraMetadata = [],
+    ): void {
+        for ($iteration = 1; $iteration <= $payload['quantity']; $iteration++) {
+            $logger->log($payload['event_type'], [
+                'request' => $request,
+                'endpoint' => $payload['endpoint'],
+                'method' => $payload['method'],
+                'status_code' => $payload['status_code'],
+                'metadata' => [
+                    'source' => 'security_event_lab',
+                    'trigger_iteration' => $iteration,
+                    'trigger_total' => $payload['quantity'],
+                    'simulated_http_method' => $payload['method'],
+                    'simulated_http_status' => $payload['status_code'],
+                    'triggered_by_guest' => $request->user() === null,
+                    ...$extraMetadata,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function allowedEventTypes(): array
+    {
+        return collect(self::EVENT_GROUPS)
+            ->flatMap(fn (array $events): array => array_keys($events))
+            ->values()
+            ->all();
+    }
+
+    protected function defaultMethodFor(string $eventType): string
+    {
+        return match ($eventType) {
+            'LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGOUT', 'PASSWORD_RESET' => 'POST',
+            default => 'GET',
+        };
+    }
+
+    protected function defaultEndpointFor(string $eventType): string
+    {
+        return 'security-event-lab/' . str($eventType)->lower()->replace('_', '-');
+    }
+
+    protected function normalizeEndpoint(string $endpoint): string
+    {
+        $normalized = trim($endpoint);
+
+        if ($normalized === '' || $normalized === '/') {
+            return '/';
+        }
+
+        return ltrim($normalized, '/');
     }
 }
