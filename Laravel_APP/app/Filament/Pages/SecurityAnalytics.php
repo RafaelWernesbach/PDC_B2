@@ -10,6 +10,7 @@ use App\Filament\Widgets\AnalyticsEndpointsTableWidget;
 use App\Filament\Widgets\AnalyticsOverviewStatsWidget;
 use App\Filament\Widgets\AnalyticsSnapshotSummaryWidget;
 use App\Models\SecurityMetric;
+use App\Jobs\RunSecurityAnalyticsPySpark;
 use App\Services\SecurityAnalyticsPySparkRunner;
 use App\Services\SecurityAnalyticsSnapshotService;
 use BackedEnum;
@@ -136,33 +137,18 @@ class SecurityAnalytics extends Dashboard
             ]);
     }
 
-    public function runAnalysis(): void
-    {
-        try {
-            $snapshot = app(SecurityAnalyticsPySparkRunner::class)
-                ->run($this->getFiltersForm()->getState());
-        } catch (\Throwable $exception) {
-            report($exception);
+public function runAnalysis(): void
+{
+    $filters = $this->getFiltersForm()->getState();
 
-            Notification::make()
-                ->danger()
-                ->title('Falha ao gerar dashboard')
-                ->body($exception->getMessage())
-                ->send();
+    RunSecurityAnalyticsPySpark::dispatch($filters);
 
-            return;
-        }
-
-        $this->hydrateSnapshot($snapshot);
-        $this->filters = $this->analysisSnapshot['filters'];
-        $this->getFiltersForm()->fill($this->filters);
-
-        Notification::make()
-            ->success()
-            ->title('Dashboard atualizado')
-            ->body('A analise PySpark foi recalculada e o ultimo snapshot salvo foi substituido.')
-            ->send();
-    }
+    Notification::make()
+        ->success()
+        ->title('Análise enfileirada')
+        ->body('O job foi enviado para a fila. Execute php artisan queue:work para processar.')
+        ->send();
+}
 
     public function restoreLastSnapshot(): void
     {

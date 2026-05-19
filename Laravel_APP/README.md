@@ -10,7 +10,7 @@ O repositorio ja inclui os binarios Windows necessarios para esta parte:
 - Node.js e npm em `../tools/Node/`
 - Composer local em `./composer.phar`
 
-Assim, se o professor nao tiver PHP, Node ou Composer instalados globalmente, pode usar os arquivos do proprio repositorio.
+Assim, se nao existir PHP, Node ou Composer instalados globalmente, pode usar os arquivos do proprio repositorio.
 
 Requisitos minimos relacionados a este modulo:
 

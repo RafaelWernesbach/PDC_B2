@@ -6,8 +6,8 @@ Este diretorio pode ser entregue sem `venv`. Antes de executar qualquer processo
 
 Requisitos minimos:
 
-- Python 3.11.x
-- Java 21
+- Python 3.11.x ou 3.12.x
+- Java 21+
 - `..\tools\sqlite-jdbc-3.53.1.0.jar`
 
 Passo a passo recomendado dentro de `Python_Processors`:
@@ -35,7 +35,7 @@ Observacoes importantes:
 
 - O Laravel espera encontrar o Python deste modulo em `Python_Processors\venv\Scripts\python.exe`.
 - Para o Spark funcionar com SQLite, o JDBC ja esta no repositorio em `tools/sqlite-jdbc-3.53.1.0.jar`.
-- Se o professor for gerar o dashboard pela interface do Laravel, este `venv` precisa existir antes.
+- Se for gerar o dashboard pela interface do Laravel, este `venv` precisa existir antes.
 
 Este diretorio concentra os processadores Python usados pelo projeto para stream analytics, observabilidade da maquina e analytics batch.
 

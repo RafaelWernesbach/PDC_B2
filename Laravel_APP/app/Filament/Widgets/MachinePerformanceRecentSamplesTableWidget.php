@@ -30,6 +30,7 @@ class MachinePerformanceRecentSamplesTableWidget extends TableWidget
                 TextColumn::make('collected_at')
                     ->label('Coletado em')
                     ->dateTime('d/m/Y H:i:s')
+                    ->searchable()
                     ->sortable(),
                 TextColumn::make('host_name')
                     ->label('Host')

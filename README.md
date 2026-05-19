@@ -15,8 +15,26 @@ Se preferir, pode usar esses binarios do proprio repositorio. Para instalar as d
 Requisitos minimos para rodar tudo:
 
 - Java 21
-- Python 3.11.x
+- Python 3.11.x ou 3.12.x instalado globalmente
 - PowerShell no Windows
+
+Scripts de setup na raiz:
+
+- `.\setup_python.ps1`: usa um Python global 3.11 ou 3.12, cria `Python_Processors\venv` e instala as dependencias do `requirements.txt`
+- `.\setup_laravel.ps1`: instala dependencias do Laravel, executa `npm run build`, roda `php artisan migrate` e sobe `php artisan serve`
+
+Fluxo recomendado com os scripts:
+
+```powershell
+.\setup_python.ps1
+.\setup_laravel.ps1
+```
+
+Se quiser apenas preparar o Laravel sem subir o servidor:
+
+```powershell
+.\setup_laravel.ps1 -SkipServe
+```
 
 Passo a passo recomendado a partir da raiz do projeto:
 
@@ -31,7 +49,6 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ..\tools\php\php.exe .\composer.phar install
 ..\tools\Node\npm.cmd install
 ..\tools\Node\npm.cmd run build
-..\tools\php\php.exe artisan key:generate
 if (!(Test-Path .\database\database.sqlite)) { New-Item .\database\database.sqlite -ItemType File | Out-Null }
 ..\tools\php\php.exe artisan migrate
 ..\tools\php\php.exe artisan serve

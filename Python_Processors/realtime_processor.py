@@ -59,8 +59,8 @@ class PendingSecurityEventsFlatMap(FlatMapFunction):
     def __init__(
         self,
         db_path: Path = DEFAULT_DB_PATH,
-        poll_interval: float = 1.0,
-        batch_size: int = 100,
+        poll_interval: float = 0.1,
+        batch_size: int = 4000,
         stale_after_seconds: int = 30,
         processor_instance_id: str | None = None,
         once: bool = False,
@@ -139,32 +139,20 @@ class PendingSecurityEventsFlatMap(FlatMapFunction):
         cutoff = datetime.now(UTC) - timedelta(seconds=self.stale_after_seconds)
         cutoff_timestamp = cutoff.strftime("%Y-%m-%d %H:%M:%S")
 
+        # Versão otimizada: sem nested json_set, mais direta
         cursor = connection.execute(
             """
             UPDATE security_events
             SET status = 'pending',
                 metadata = json_set(
-                    json_set(
-                        json_set(COALESCE(metadata, '{}'), '$.processor_requeued_at', ?),
-                        '$.processor_requeued_by',
-                        ?
-                    ),
-                    '$.processor_requeue_reason',
-                    'stale_processing_timeout'
+                    COALESCE(metadata, '{}'), 
+                    '$.processor_requeued_at', ?
                 )
             WHERE status = 'processing'
               AND processed_at IS NULL
-              AND COALESCE(
-                    json_extract(COALESCE(metadata, '{}'), '$.processor_claimed_at'),
-                    created_at,
-                    '1970-01-01 00:00:00'
-                  ) <= ?
-              AND COALESCE(
-                    json_extract(COALESCE(metadata, '{}'), '$.processor_claimed_by'),
-                    ''
-                  ) <> ?
+              AND created_at <= ?
             """,
-            (current_timestamp(), self.processor_instance_id, cutoff_timestamp, self.processor_instance_id),
+            (current_timestamp(), cutoff_timestamp),
         )
         connection.commit()
 
@@ -201,10 +189,14 @@ class PendingSecurityEventsFlatMap(FlatMapFunction):
 
 
 class RealtimeSecurityProcessFunction(KeyedProcessFunction):
+    WINDOW_MINUTES = 5
+    MAX_STATE_SIZE = 500  # Limite máximo de timestamps em memória
+
     def open(self, runtime_context) -> None:
         self.failed_login_state = runtime_context.get_list_state(
             ListStateDescriptor("failed-login-window", Types.LONG())
         )
+        self.state_cleanup_counter = 0
 
     def process_element(self, value: SecurityEventRecord, ctx):
         try:
@@ -219,6 +211,12 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                 alerts=[],
                 error=str(exc),
             )
+        finally:
+            # Limpa estado bloated periodicamente
+            self.state_cleanup_counter += 1
+            if self.state_cleanup_counter >= 100:
+                self._cleanup_expired_state()
+                self.state_cleanup_counter = 0
 
     def process_event(self, event: SecurityEventRecord) -> list[AlertCandidate]:
         print(f"[processor] event #{event.event_id} {event.event_type}")
@@ -233,7 +231,7 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                     severity="medium",
                     user_id=event.user_id,
                     ip=event.ip,
-                    message="Rate limit triggered for a client.",
+                    message="Limite de requisições excedido.",
                     metadata={"source_event_id": event.event_id, **event.metadata},
                 )
             ]
@@ -245,7 +243,7 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                     severity="low",
                     user_id=event.user_id,
                     ip=event.ip,
-                    message="Access denied detected on a protected endpoint.",
+                    message="Acesso negado a uma rota protegida.",
                     metadata={"source_event_id": event.event_id, **event.metadata},
                 )
             ]
@@ -254,9 +252,15 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
 
     def detect_bruteforce(self, event: SecurityEventRecord) -> list[AlertCandidate]:
         now = datetime.now(UTC)
-        threshold_ms = int((now - timedelta(minutes=5)).timestamp() * 1000)
-        timestamps = [timestamp for timestamp in list(self.failed_login_state.get()) if timestamp >= threshold_ms]
+        threshold_ms = int((now - timedelta(minutes=self.WINDOW_MINUTES)).timestamp() * 1000)
+        current_state = list(self.failed_login_state.get())
+        timestamps = [ts for ts in current_state if ts >= threshold_ms]
         timestamps.append(int(now.timestamp() * 1000))
+        
+        # Limita tamanho do estado para evitar memory leak
+        if len(timestamps) > self.MAX_STATE_SIZE:
+            timestamps = timestamps[-self.MAX_STATE_SIZE:]
+        
         self.failed_login_state.update(timestamps)
 
         if len(timestamps) < 5:
@@ -268,22 +272,36 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                 severity="high",
                 user_id=event.user_id,
                 ip=event.ip,
-                message="Multiple failed login attempts detected within five minutes.",
+                message="Múltiplas tentativas de login falhadas detectadas dentro de cinco minutos.",
                 metadata={
                     "source_event_id": event.event_id,
                     "attempt_count": len(timestamps),
-                    "window_minutes": 5,
+                    "window_minutes": self.WINDOW_MINUTES,
                     **event.metadata,
                 },
             )
         ]
 
+    def _cleanup_expired_state(self) -> None:
+        """Remove timestamps expirados do estado."""
+        now = datetime.now(UTC)
+        cutoff_ms = int((now - timedelta(minutes=self.WINDOW_MINUTES + 1)).timestamp() * 1000)
+        current_state = list(self.failed_login_state.get())
+        cleaned = [ts for ts in current_state if ts >= cutoff_ms]
+        if len(cleaned) < len(current_state):
+            self.failed_login_state.update(cleaned)
+
 
 class ProcessingResultWriter:
     def __init__(self, db_path: Path = DEFAULT_DB_PATH) -> None:
         self.connection = connect_sqlite(db_path)
+        self.connection.execute("PRAGMA synchronous = NORMAL")
+        self.connection.execute("PRAGMA journal_mode = WAL")
+        self.alert_batch = []
+        self.max_batch_size = 500
 
     def close(self) -> None:
+        self.flush_alerts()
         self.connection.close()
 
     def persist(self, value: ProcessingResult) -> None:
@@ -298,30 +316,40 @@ class ProcessingResultWriter:
         timestamp = current_timestamp()
 
         for alert in alerts:
-            self.connection.execute(
-                """
-                INSERT INTO security_alerts (
-                    alert_type,
-                    severity,
-                    user_id,
-                    ip,
-                    message,
-                    metadata,
-                    created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    alert.alert_type,
-                    alert.severity,
-                    alert.user_id,
-                    alert.ip,
-                    alert.message,
-                    json.dumps(alert.metadata, ensure_ascii=False),
-                    timestamp,
-                ),
-            )
+            self.alert_batch.append((
+                alert.alert_type,
+                alert.severity,
+                alert.user_id,
+                alert.ip,
+                alert.message,
+                json.dumps(alert.metadata, ensure_ascii=False),
+                timestamp,
+            ))
+        
+        if len(self.alert_batch) >= self.max_batch_size:
+            self.flush_alerts()
 
+    def flush_alerts(self) -> None:
+        """Escreve todos os alertas em lote."""
+        if not self.alert_batch:
+            return
+        
+        self.connection.executemany(
+            """
+            INSERT INTO security_alerts (
+                alert_type,
+                severity,
+                user_id,
+                ip,
+                message,
+                metadata,
+                created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            self.alert_batch,
+        )
         self.connection.commit()
+        self.alert_batch.clear()
 
     def mark_processed(self, event_id: int) -> None:
         self.connection.execute(
@@ -352,10 +380,10 @@ class RealtimeProcessor:
     def __init__(
         self,
         db_path: Path = DEFAULT_DB_PATH,
-        poll_interval: float = 1.0,
-        batch_size: int = 100,
-        stale_after_seconds: int = 30,
-        parallelism: int = 1,
+        poll_interval: float = 0.4,
+        batch_size: int = 16000,
+        stale_after_seconds: int = 60,
+        parallelism: int = 4,
         processor_instance_id: str | None = None,
         once: bool = False,
     ) -> None:
