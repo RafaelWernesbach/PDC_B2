@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
@@ -87,13 +88,33 @@ class SingleInstanceGuard:
             self.handle = None
 
 
-def configure_execution_environment(job_name: str, parallelism: int = 1) -> StreamExecutionEnvironment:
+def configure_execution_environment(
+    job_name: str,
+    parallelism: int = 1,
+    python_bundle_size: int = 1,
+    python_bundle_time_millis: int = 1000,
+    python_worker_execution_mode: str | None = None,
+) -> StreamExecutionEnvironment:
+    python_executable = sys.executable
+    worker_mode = python_worker_execution_mode or ("process" if platform.system() == "Windows" else "loopback")
+    if worker_mode not in {"process", "loopback"}:
+        raise ValueError(f"Unsupported python worker execution mode: {worker_mode}")
+
+    os.environ["_python_worker_execution_mode"] = worker_mode
+    os.environ["PYFLINK_CLIENT_EXECUTABLE"] = python_executable
+    python_dir = str(Path(python_executable).resolve(strict=False).parent)
+    path_entries = os.environ.get("PATH", "").split(os.pathsep)
+    if python_dir not in path_entries:
+        os.environ["PATH"] = os.pathsep.join([python_dir, *path_entries]) if path_entries != [""] else python_dir
+
     environment = StreamExecutionEnvironment.get_execution_environment()
     environment.set_parallelism(max(1, parallelism))
-    environment.set_python_executable(sys.executable)
+    environment.set_python_executable(python_executable)
     configuration = environment._j_stream_execution_environment.getConfiguration()
     configuration.setString("pipeline.name", job_name)
-    configuration.setString("python.fn-execution.bundle.size", "1")
-    configuration.setString("python.fn-execution.bundle.time", "1000")
+    configuration.setString("python.client.executable", python_executable)
+    configuration.setString("python.executable", python_executable)
+    configuration.setString("python.fn-execution.bundle.size", str(max(1, int(python_bundle_size))))
+    configuration.setString("python.fn-execution.bundle.time", str(max(1, int(python_bundle_time_millis))))
 
     return environment

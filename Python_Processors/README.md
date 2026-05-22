@@ -175,15 +175,15 @@ Argumento relacionado:
 
 ### Modo continuo
 
-O realtime foi adaptado para ciclos curtos:
+O realtime agora drena varios batches dentro do mesmo job antes de encerrar o ciclo:
 
 1. abre um ciclo PyFlink
-2. processa um lote
-3. persiste
+2. faz claim de varios batches ate esvaziar o backlog atual
+3. persiste alertas e updates em lote no SQLite
 4. encerra o ciclo
-5. abre o proximo
+5. abre o proximo apenas quando necessario
 
-Isso ficou mais estavel com SQLite local do que um job unico infinito.
+Isso reduz bastante o custo de startup quando ha backlog grande no SQLite.
 
 ### Execucao
 
@@ -202,7 +202,7 @@ Execucao de um unico ciclo:
 Exemplo com parametros:
 
 ```powershell
-.\venv\Scripts\python.exe .\realtime_processor.py --batch-size 100 --poll-interval 1 --stale-after-seconds 30
+.\venv\Scripts\python.exe .\realtime_processor.py --batch-size 5000 --flush-batch-size 2000 --parallelism 8 --poll-interval 0.1 --stale-after-seconds 30 --python-worker-mode process
 ```
 
 ### Parametros
@@ -210,8 +210,10 @@ Exemplo com parametros:
 - `--db-path`
 - `--poll-interval`
 - `--batch-size`
+- `--flush-batch-size`
 - `--stale-after-seconds`
 - `--parallelism`
+- `--python-worker-mode`
 - `--once`
 
 ## System metrics collector
