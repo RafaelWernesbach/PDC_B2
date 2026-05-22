@@ -1,5 +1,83 @@
 # TrabalhoB2
 
+## Como rodar
+
+Este repositorio pode ser entregue sem `Python_Processors/venv`, `Laravel_APP/vendor` e `Laravel_APP/node_modules`. Essas pastas precisam ser criadas localmente antes da execucao.
+
+O repositorio ja inclui binarios Windows de PHP e Node:
+
+- `tools/php/php.exe` (`PHP 8.5.6`)
+- `tools/Node/node.exe` (`Node.js 24.15.0`)
+- `tools/Node/npm.cmd` (`npm 11.12.1`)
+
+Se preferir, pode usar esses binarios do proprio repositorio. Para instalar as dependencias PHP do Laravel, tambem ja existe `Laravel_APP/composer.phar`, entao nao e obrigatorio ter Composer instalado globalmente.
+
+Requisitos minimos para rodar tudo:
+
+- Java 21
+- Python 3.11.x ou 3.12.x instalado globalmente
+- PowerShell no Windows
+
+Scripts de setup na raiz:
+
+- `.\setup_python.ps1`: usa um Python global 3.11 ou 3.12, cria `Python_Processors\venv` e instala as dependencias do `requirements.txt`
+- `.\setup_laravel.ps1`: instala dependencias do Laravel, executa `npm run build`, roda `php artisan migrate` e sobe `php artisan serve`
+
+Fluxo recomendado com os scripts:
+
+```powershell
+.\setup_python.ps1
+.\setup_laravel.ps1
+```
+
+Se quiser apenas preparar o Laravel sem subir o servidor:
+
+```powershell
+.\setup_laravel.ps1 -SkipServe
+```
+
+Passo a passo recomendado a partir da raiz do projeto:
+
+```powershell
+cd .\Python_Processors
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install --upgrade pip
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+
+cd ..\Laravel_APP
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+..\tools\php\php.exe .\composer.phar install
+..\tools\Node\npm.cmd install
+..\tools\Node\npm.cmd run build
+if (!(Test-Path .\database\database.sqlite)) { New-Item .\database\database.sqlite -ItemType File | Out-Null }
+..\tools\php\php.exe artisan migrate
+..\tools\php\php.exe artisan serve
+```
+
+Em um segundo terminal, deixe a fila do Laravel ativa para os fluxos da interface:
+
+```powershell
+cd .\Laravel_APP
+..\tools\php\php.exe artisan queue:work
+```
+
+Em outro terminal, rode os processadores Python:
+
+```powershell
+cd .\Python_Processors
+.\venv\Scripts\python.exe .\realtime_processor.py
+.\venv\Scripts\python.exe .\system_metrics_collector.py
+```
+
+Se quiser validar manualmente o job batch do Spark:
+
+```powershell
+cd .\Python_Processors
+.\venv\Scripts\python.exe .\pyspark_analytics_processor.py --dry-run
+```
+
+Se o ambiente ja tiver PHP, Composer e Node instalados globalmente, os equivalentes sao `composer install`, `npm install`, `npm run build`, `php artisan serve` e `php artisan queue:work`.
+
 Projeto de monitoramento, observabilidade e analytics que combina Laravel, Filament, SQLite, PyFlink e PySpark.
 
 ## Visao geral
@@ -101,13 +179,21 @@ Tabelas centrais:
 Dentro de `Laravel_APP`:
 
 ```powershell
-composer install
-copy .env.example .env
-php artisan key:generate
-php artisan migrate
-npm install
-npm run dev
-php artisan serve
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+..\tools\php\php.exe .\composer.phar install
+..\tools\Node\npm.cmd install
+..\tools\Node\npm.cmd run build
+..\tools\php\php.exe artisan key:generate
+if (!(Test-Path .\database\database.sqlite)) { New-Item .\database\database.sqlite -ItemType File | Out-Null }
+..\tools\php\php.exe artisan migrate
+..\tools\php\php.exe artisan serve
+```
+
+Em outro terminal:
+
+```powershell
+cd .\Laravel_APP
+..\tools\php\php.exe artisan queue:work
 ```
 
 ### 2. Python
@@ -116,8 +202,8 @@ Dentro de `Python_Processors`:
 
 ```powershell
 python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install --upgrade pip
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ### 3. Jobs
@@ -142,11 +228,12 @@ Analytics batch manual:
 
 ## Requisitos de ambiente
 
-- PHP 8.3+
-- Node.js para Vite
 - Java 21
-- Python 3.11
+- Python 3.11.x
+- PHP e Node podem ser usados a partir de `tools/`
+- `Laravel_APP/composer.phar` pode ser usado no lugar de um Composer global
 - `sqlite-jdbc-3.53.1.0.jar` em `tools/`
+
 
 ## Observacoes arquiteturais
 
@@ -157,6 +244,5 @@ Analytics batch manual:
 
 ## Documentacao recomendada
 
-- [Ancora/doc.md](C:/dev/Faculdade/PDC/TrabalhoB2/Ancora/doc.md): arquitetura tecnica completa
 - [Laravel_APP/README.md](C:/dev/Faculdade/PDC/TrabalhoB2/Laravel_APP/README.md): guia da aplicacao
 - [Python_Processors/README.md](C:/dev/Faculdade/PDC/TrabalhoB2/Python_Processors/README.md): guia dos jobs Python

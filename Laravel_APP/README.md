@@ -1,5 +1,48 @@
 # Laravel_APP
 
+## Como rodar este modulo
+
+Este diretorio pode ser entregue sem `vendor` e sem `node_modules`. Antes de abrir a aplicacao, essas dependencias precisam ser instaladas localmente.
+
+O repositorio ja inclui os binarios Windows necessarios para esta parte:
+
+- PHP em `../tools/php/php.exe`
+- Node.js e npm em `../tools/Node/`
+- Composer local em `./composer.phar`
+
+Assim, se nao existir PHP, Node ou Composer instalados globalmente, pode usar os arquivos do proprio repositorio.
+
+Requisitos minimos relacionados a este modulo:
+
+- Java 21
+- Python 3.11.x com o venv criado em `../Python_Processors/venv`
+
+Passo a passo recomendado dentro de `Laravel_APP`:
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+..\tools\php\php.exe .\composer.phar install
+..\tools\Node\npm.cmd install
+..\tools\Node\npm.cmd run build
+..\tools\php\php.exe artisan key:generate
+if (!(Test-Path .\database\database.sqlite)) { New-Item .\database\database.sqlite -ItemType File | Out-Null }
+..\tools\php\php.exe artisan migrate
+..\tools\php\php.exe artisan serve
+```
+
+Em um segundo terminal, ainda dentro de `Laravel_APP`, mantenha a fila ativa para uso da interface:
+
+```powershell
+..\tools\php\php.exe artisan queue:work
+```
+
+Observacoes importantes:
+
+- Se houver Composer global, o comando equivalente e `composer install`.
+- Se houver Node global, os comandos equivalentes sao `npm install` e `npm run build`.
+- Se houver PHP global, os comandos equivalentes sao `php artisan serve` e `php artisan queue:work`.
+- Para a geracao do dashboard pela interface funcionar corretamente, o `venv` de `Python_Processors` precisa existir e o Java 21 precisa estar disponivel.
+
 Aplicacao Laravel principal do projeto. Este modulo concentra a interface web, o painel administrativo Filament, a persistencia em SQLite e a integracao com os processadores Python.
 
 ## Responsabilidades
@@ -142,13 +185,20 @@ Esse laboratorio ajuda a alimentar o pipeline realtime e a validar o painel sem 
 Dentro de `Laravel_APP`:
 
 ```powershell
-composer install
-copy .env.example .env
-php artisan key:generate
-php artisan migrate
-npm install
-npm run dev
-php artisan serve
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+..\tools\php\php.exe .\composer.phar install
+..\tools\Node\npm.cmd install
+..\tools\Node\npm.cmd run build
+..\tools\php\php.exe artisan key:generate
+if (!(Test-Path .\database\database.sqlite)) { New-Item .\database\database.sqlite -ItemType File | Out-Null }
+..\tools\php\php.exe artisan migrate
+..\tools\php\php.exe artisan serve
+```
+
+Fila em outro terminal:
+
+```powershell
+..\tools\php\php.exe artisan queue:work
 ```
 
 Se o SQLite ainda nao existir:
@@ -199,12 +249,13 @@ Esse dashboard depende do coletor Python em execucao. Sem ele, a tela abre, mas 
 Comandos uteis:
 
 ```powershell
-php artisan serve
-php artisan migrate
-php artisan optimize:clear
-php artisan route:list
-php artisan test
-npm run dev
+..\tools\php\php.exe artisan serve
+..\tools\php\php.exe artisan queue:work
+..\tools\php\php.exe artisan migrate
+..\tools\php\php.exe artisan optimize:clear
+..\tools\php\php.exe artisan route:list
+..\tools\php\php.exe artisan test
+..\tools\Node\npm.cmd run build
 ```
 
 ## Documentacao relacionada

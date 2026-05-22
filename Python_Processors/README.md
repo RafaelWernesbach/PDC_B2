@@ -1,5 +1,42 @@
 # Python Processors
 
+## Como rodar este modulo
+
+Este diretorio pode ser entregue sem `venv`. Antes de executar qualquer processor, crie o ambiente virtual localmente e instale as dependencias.
+
+Requisitos minimos:
+
+- Python 3.11.x ou 3.12.x
+- Java 21+
+- `..\tools\sqlite-jdbc-3.53.1.0.jar`
+
+Passo a passo recomendado dentro de `Python_Processors`:
+
+```powershell
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install --upgrade pip
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Execucao dos jobs principais:
+
+```powershell
+.\venv\Scripts\python.exe .\realtime_processor.py
+.\venv\Scripts\python.exe .\system_metrics_collector.py
+```
+
+Execucao manual do analytics batch:
+
+```powershell
+.\venv\Scripts\python.exe .\pyspark_analytics_processor.py --dry-run
+```
+
+Observacoes importantes:
+
+- O Laravel espera encontrar o Python deste modulo em `Python_Processors\venv\Scripts\python.exe`.
+- Para o Spark funcionar com SQLite, o JDBC ja esta no repositorio em `tools/sqlite-jdbc-3.53.1.0.jar`.
+- Se for gerar o dashboard pela interface do Laravel, este `venv` precisa existir antes.
+
 Este diretorio concentra os processadores Python usados pelo projeto para stream analytics, observabilidade da maquina e analytics batch.
 
 ## Arquivos principais
@@ -43,8 +80,8 @@ Dentro de `Python_Processors`:
 
 ```powershell
 python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install --upgrade pip
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 Se preferir sem ativar o venv:
@@ -138,15 +175,15 @@ Argumento relacionado:
 
 ### Modo continuo
 
-O realtime foi adaptado para ciclos curtos:
+O realtime agora drena varios batches dentro do mesmo job antes de encerrar o ciclo:
 
 1. abre um ciclo PyFlink
-2. processa um lote
-3. persiste
+2. faz claim de varios batches ate esvaziar o backlog atual
+3. persiste alertas e updates em lote no SQLite
 4. encerra o ciclo
-5. abre o proximo
+5. abre o proximo apenas quando necessario
 
-Isso ficou mais estavel com SQLite local do que um job unico infinito.
+Isso reduz bastante o custo de startup quando ha backlog grande no SQLite.
 
 ### Execucao
 
@@ -165,7 +202,7 @@ Execucao de um unico ciclo:
 Exemplo com parametros:
 
 ```powershell
-.\venv\Scripts\python.exe .\realtime_processor.py --batch-size 100 --poll-interval 1 --stale-after-seconds 30
+.\venv\Scripts\python.exe .\realtime_processor.py --batch-size 5000 --flush-batch-size 2000 --parallelism 8 --poll-interval 0.1 --stale-after-seconds 30 --python-worker-mode process
 ```
 
 ### Parametros
@@ -173,8 +210,10 @@ Exemplo com parametros:
 - `--db-path`
 - `--poll-interval`
 - `--batch-size`
+- `--flush-batch-size`
 - `--stale-after-seconds`
 - `--parallelism`
+- `--python-worker-mode`
 - `--once`
 
 ## System metrics collector

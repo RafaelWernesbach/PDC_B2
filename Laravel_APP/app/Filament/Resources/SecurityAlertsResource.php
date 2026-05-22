@@ -154,13 +154,13 @@ class SecurityAlertsResource extends Resource
                             ->label('Mensagem')
                             ->columnSpanFull(),
                     ]),
-                Section::make('Metadata')
-                    ->components([
-                        KeyValueEntry::make('metadata')
-                            ->label('Payload')
-                            ->placeholder('Sem metadata'),
-                    ])
-                    ->columnSpanFull(),
+                // Section::make('Metadata')
+                //     ->components([
+                //         KeyValueEntry::make('metadata')
+                //             ->label(f)
+                //             ->placeholder('Sem metadata'),
+                //     ])
+                    // ->columnSpanFull(),
             ]);
     }
 
