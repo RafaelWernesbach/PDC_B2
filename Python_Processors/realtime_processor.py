@@ -42,6 +42,7 @@ class AlertCandidate:
     ip: str | None
     message: str
     metadata: dict[str, Any]
+    created_at: str | None = None
 
 
 @dataclass
@@ -86,6 +87,7 @@ class NativeRealtimeSecurityProcessor:
                     ip=event.ip,
                     message="Limite de requisicoes excedido.",
                     metadata={"source_event_id": event.event_id, **event.metadata},
+                    created_at=event.created_at,
                 )
             ]
 
@@ -98,6 +100,7 @@ class NativeRealtimeSecurityProcessor:
                     ip=event.ip,
                     message="Acesso negado a uma rota protegida.",
                     metadata={"source_event_id": event.event_id, **event.metadata},
+                    created_at=event.created_at,
                 )
             ]
 
@@ -132,6 +135,7 @@ class NativeRealtimeSecurityProcessor:
                     "window_minutes": self.WINDOW_MINUTES,
                     **event.metadata,
                 },
+                created_at=event.created_at,
             )
         ]
 
@@ -325,6 +329,7 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                     ip=event.ip,
                     message="Limite de requisições excedido.",
                     metadata={"source_event_id": event.event_id, **event.metadata},
+                    created_at=event.created_at,
                 )
             ]
 
@@ -337,6 +342,7 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                     ip=event.ip,
                     message="Acesso negado a uma rota protegida.",
                     metadata={"source_event_id": event.event_id, **event.metadata},
+                    created_at=event.created_at,
                 )
             ]
 
@@ -371,6 +377,7 @@ class RealtimeSecurityProcessFunction(KeyedProcessFunction):
                     "window_minutes": self.WINDOW_MINUTES,
                     **event.metadata,
                 },
+                created_at=event.created_at,
             )
         ]
 
@@ -413,8 +420,6 @@ class ProcessingResultWriter:
             self.flush()
 
     def persist_alerts(self, alerts: list[AlertCandidate]) -> None:
-        timestamp = current_timestamp()
-
         for alert in alerts:
             self.alert_batch.append((
                 alert.alert_type,
@@ -423,7 +428,7 @@ class ProcessingResultWriter:
                 alert.ip,
                 alert.message,
                 json.dumps(alert.metadata, ensure_ascii=False),
-                timestamp,
+                alert.created_at or current_timestamp(),
             ))
 
     def should_flush(self) -> bool:
